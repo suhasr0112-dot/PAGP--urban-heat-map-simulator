@@ -1,0 +1,162 @@
+% ============================================================
+% CHAPTER 4: SYSTEM REQUIREMENTS AND ARCHITECTURE
+% ============================================================
+
+\chapter{System Requirements and Architecture}
+
+\section{Hardware Requirements}
+
+The project was developed and benchmarked on the following available hardware/software environment (as recorded in project documentation and benchmark artifacts):
+
+\begin{table}[htbp]
+\centering
+\caption{Hardware and execution environment.}
+\label{tab:hardware}
+\begin{tabular}{@{}p{0.35\textwidth}p{0.58\textwidth}@{}}
+\toprule
+\textbf{Component} & \textbf{Specification / Project Environment} \\
+\midrule
+Processor & Intel Core i5-8265U (4 physical cores, 8 logical processors) \\
+Operating system & Windows \\
+Memory & System RAM available on target machine (sufficient for up to $2048\times2048$ double-buffered grids) \\
+Storage & Local file system for CSV/JSON outputs, plots, and web assets \\
+GPU & Not required; no CUDA/GPU solver is implemented \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Software Requirements}
+
+\begin{table}[htbp]
+\centering
+\caption{Software requirements and tools.}
+\label{tab:software}
+\begin{tabular}{@{}p{0.35\textwidth}p{0.58\textwidth}@{}}
+\toprule
+\textbf{Software} & \textbf{Purpose} \\
+\midrule
+Visual Studio 2026 (MSVC) & C++17 compilation for serial, OpenMP, and MPI executables \\
+C++17 standard & Core simulation implementation \\
+OpenMP (`/openmp`) & Shared-memory parallelisation \\
+Microsoft MPI (MS-MPI) & Distributed-memory parallelisation (`mpiexec`, `msmpi.lib`) \\
+Python 3 (NumPy, Matplotlib) & Static visualisation (`visualization/visualize.py`) \\
+Node.js + Vite 6 & Frontend development server/build tool \\
+Three.js 0.170 & Interactive 3D rendering in browser \\
+Web browser & Running the dashboard UI \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Technology Stack}
+
+The implementation uses a two-layer stack:
+\begin{itemize}
+    \item \textbf{Computational backend:} C++17 source in \texttt{src/} and headers in \texttt{include/}, compiled by MSVC. OpenMP is used for thread parallelism; MS-MPI is used for process parallelism.
+    \item \textbf{Visualisation frontend:} JavaScript modules under \texttt{web/src/} using Three.js and Vite. The frontend loads exported simulation frames and benchmark files through Vite static-serving configuration.
+    \item \textbf{Data interchange:} CSV matrices for temperature/material frames and JSON metadata for configuration and benchmark summaries.
+\end{itemize}
+
+\section{Overall Architecture}
+
+Figure~\ref{fig:architecture} shows the implemented architecture.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+    node distance=8mm and 10mm,
+    box/.style={draw, rounded corners, align=center, minimum width=34mm, minimum height=10mm, fill=blue!4},
+    sbox/.style={draw, rounded corners, align=center, minimum width=30mm, minimum height=9mm, fill=green!6},
+    store/.style={draw, rounded corners, align=center, minimum width=34mm, minimum height=10mm, fill=orange!8},
+    arrow/.style={-{Latex[length=2.5mm]}, thick}
+]
+\node[box] (input) {Urban Grid \& Material Input\\\texttt{city\_layout.cpp}, config};
+\node[box, below=of input] (heat) {Heat Simulation Core\\\texttt{compute\_next\_cell()}};
+\node[sbox, below left=12mm and -2mm of heat] (serial) {Serial\\\texttt{serial\_solver.cpp}};
+\node[sbox, below=12mm of heat] (omp) {OpenMP\\\texttt{omp\_solver.cpp}};
+\node[sbox, below right=12mm and -2mm of heat] (mpi) {MPI\\\texttt{mpi\_solver.cpp}};
+\node[box, below=18mm of omp] (valid) {Correctness Validation\\\texttt{validation.cpp}, compare/benchmark};
+\node[store, below=of valid] (out) {Temperature/Benchmark Output\\CSV + JSON + metadata};
+\node[box, below=of out] (dash) {Interactive Three.js Dashboard\\3D city, analytics, OMP/MPI charts};
+\draw[arrow] (input) -- (heat);
+\draw[arrow] (heat) -- (serial);
+\draw[arrow] (heat) -- (omp);
+\draw[arrow] (heat) -- (mpi);
+\draw[arrow] (serial) -- (valid);
+\draw[arrow] (omp) -- (valid);
+\draw[arrow] (mpi) -- (valid);
+\draw[arrow] (valid) -- (out);
+\draw[arrow] (out) -- (dash);
+\end{tikzpicture}
+\caption{Overall system architecture of the UHI simulation and visualisation platform.}
+\label{fig:architecture}
+\end{figure}
+
+\section{Module Descriptions}
+
+\begin{table}[htbp]
+\centering
+\caption{Key modules and responsibilities.}
+\label{tab:modules}
+\small
+\begin{tabularx}{\textwidth}{@{}p{0.33\textwidth}X@{}}
+\toprule
+\textbf{Module/File} & \textbf{Responsibility} \\
+\midrule
+\texttt{include/simulation\_config.hpp} & Defines \texttt{MaterialType}, material properties, \texttt{SimulationConfig}, equilibrium and stability checks. \\
+\texttt{include/city\_grid.hpp}, \texttt{src/city\_layout.cpp} & Allocates grid buffers and creates deterministic or uniform material layouts. \\
+\texttt{include/heat\_solver.hpp} & Declares shared solver/validation/export APIs and defines \texttt{compute\_cell\_from\_values()} / \texttt{compute\_next\_cell()}. \\
+\texttt{src/serial\_solver.cpp} & Sequential double-buffered simulation loop. \\
+\texttt{src/omp\_solver.cpp} & OpenMP shared-memory simulation with row-wise static scheduling. \\
+\texttt{src/mpi\_solver.cpp}, \texttt{include/mpi\_solver.hpp} & MPI row decomposition, halo exchange, scatter/gather, and distributed timing. \\
+\texttt{src/validation.cpp} & Checks finite values, bounds, and boundary preservation. \\
+\texttt{src/csv\_export.cpp} & Exports temperature/material CSV files and JSON metadata. \\
+\texttt{src/compare\_omp.cpp}, \texttt{src/benchmark.cpp} & OpenMP correctness and benchmark runs. \\
+\texttt{src/mpi\_benchmark.cpp} & MPI correctness/benchmark runs and CSV output. \\
+\texttt{src/export\_frames.cpp} & Exports 21 simulation frames for web visualisation. \\
+\texttt{web/src/main.js} & Main dashboard orchestration, state, rendering, animation, and tab handling. \\
+\texttt{web/src/cityBuilder.js} and \texttt{web/src/environment/*} & 3D city geometry and urban environment objects. \\
+\texttt{web/src/thermalMapper.js} & Temperature/material/overlay texture mapping and 3D thermal surface support. \\
+\texttt{web/src/analytics.js} & Thermal statistics and material comparison charts. \\
+\texttt{web/src/performance.js}, \texttt{web/src/mpiPerformance.js} & OpenMP and MPI performance dashboard rendering. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Data Flow}
+
+The data flow is file-based and one-directional:
+\begin{enumerate}
+    \item Configuration and seed initialise a \texttt{CityGrid} with material IDs and ambient temperature.
+    \item A selected solver computes the next temperature grid for each iteration.
+    \item Validation computes min/max/average and checks constraints.
+    \item Export routines write CSV/JSON files to \texttt{results/} and \texttt{simulation\_data/}.
+    \item Python scripts generate plots from CSV results.
+    \item The Vite server exposes \texttt{/simulation\_data} and \texttt{/benchmark\_data}; the browser dashboard fetches and visualises them.
+\end{enumerate}
+
+\section{Input and Output Structure}
+
+\textbf{Inputs:} grid width/height, iteration count, random seed, thermal constants, material coefficients, and execution mode (serial/OpenMP/MPI with worker count).
+
+\textbf{Outputs:}
+\begin{itemize}
+    \item Temperature CSV matrices (e.g., \texttt{serial\_temp\_256.csv}, frame CSVs).
+    \item Material CSV matrix (\texttt{materials.csv} / \texttt{city\_materials\_256.csv}).
+    \item Metadata JSON (\texttt{simulation\_data/metadata.json}).
+    \item OpenMP benchmark CSV (\texttt{results/benchmarks/benchmark\_results.csv}).
+    \item MPI benchmark CSV/JSON (\texttt{mpi\_p*.csv}, \texttt{mpi\_benchmarks.json}).
+    \item Performance and comparison plots in \texttt{results/plots/}.
+\end{itemize}
+
+\section{System Workflow}
+
+The runtime workflow used by the project scripts is:
+\begin{enumerate}
+    \item Build executables using \texttt{build.bat} and \texttt{build\_mpi.bat}.
+    \item Run serial correctness tests (\texttt{tests\_serial.exe}).
+    \item Run serial/OpenMP comparison and export (\texttt{compare\_omp.exe}).
+    \item Run OpenMP benchmark suite (\texttt{benchmark.exe}).
+    \item Run MPI benchmark suite (\texttt{run\_mpi.bat --benchmark}).
+    \item Export simulation frames (\texttt{export\_frames.exe}).
+    \item Generate plots and launch dashboard (\texttt{run\_all.bat} / Vite).
+\end{enumerate}

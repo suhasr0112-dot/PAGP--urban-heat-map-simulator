@@ -1,0 +1,52 @@
+% ============================================================
+% CHAPTER 9: CONCLUSION AND FUTURE SCOPE
+% ============================================================
+
+\chapter{Conclusion and Future Scope}
+
+\section{Summary of Work}
+
+This project implemented an Urban Heat Island simulation using a 2D grid-based heat model and presented the results through an interactive 3D web dashboard. The computational model represents five urban materials with different heat absorption and cooling coefficients and evolves temperature over time using an explicit finite-difference update with four-neighbour diffusion, material heating, Newtonian cooling, and fixed ambient boundaries.
+
+The C++17 implementation provides three execution modes: a serial baseline, an OpenMP shared-memory parallel solver, and an MPI distributed-memory parallel solver. The simulation outputs are exported as CSV and JSON files and used by a Three.js/Vite dashboard for thermal and performance visualisation.
+
+\section{Key Outcomes}
+
+The main outcomes of the project are:
+\begin{itemize}
+    \item A working deterministic UHI simulation for grid sizes from $256\times256$ to $2048\times2048$.
+    \item Correctness validation of the serial solver through 4/4 passing functional tests.
+    \item OpenMP correctness verification against the serial baseline with $0.000\mathrm{e}{+00}$ max/mean absolute error for 1, 2, 4, and 8 threads on the tested 256$\times$256 case.
+    \item MPI benchmark validation across 12 configurations (256--2048 grids, 1/2/4 processes) with PASS status and zero reported max absolute error.
+    \item Measured OpenMP speedup up to 2.43$\times$ (256, 8 threads) and 1.98$\times$ (2048, 8 threads), with expected sub-linear efficiency.
+    \item An interactive dashboard with 3D city rendering, thermal/material/overlay/hotspot modes, analytics, and OpenMP/MPI performance charts.
+\end{itemize}
+
+\section{Learning Outcomes}
+
+The project provided practical learning in:
+\begin{itemize}
+    \item modelling a physical phenomenon as a numerical grid computation;
+    \item implementing and validating serial and parallel C++ programs;
+    \item applying OpenMP directives, scheduling, synchronisation, and double buffering;
+    \item applying MPI domain decomposition, scatter/gather collectives, halo exchange, and distributed timing;
+    \item designing benchmark experiments and interpreting speedup/efficiency results honestly;
+    \item connecting computational outputs to an interactive visual analytics interface.
+\end{itemize}
+
+\section{Future Scope}
+
+The project can be extended in several directions:
+\begin{itemize}
+    \item \textbf{GPU acceleration:} implement a CUDA/OpenCL version of the stencil for larger grids.
+    \item \textbf{Hybrid MPI+OpenMP:} combine distributed-memory decomposition across processes with thread-level parallelism within each process.
+    \item \textbf{More realistic physics:} include wind, humidity, building shadows, diurnal cycles, cloud cover, and 3D heat transport.
+    \item \textbf{Real geographic data:} drive material maps from satellite imagery or GIS land-use datasets.
+    \item \textbf{Larger MPI scaling studies:} run on more processes/nodes and collect repeated-run statistics with confidence intervals.
+    \item \textbf{Calibration and validation:} compare simulated trends against measured urban temperature datasets.
+    \item \textbf{Live simulation mode:} stream simulation frames directly to the web dashboard instead of using pre-exported files.
+\end{itemize}
+
+\section{Final Remarks}
+
+The project meets its core objective: it demonstrates a complete, testable, and visualised parallel-computing workflow for an Urban Heat Island simulation. By implementing the same model in serial, OpenMP, and MPI forms, and by validating outputs before measuring performance, the project shows both the benefits and the practical limits of parallelisation for stencil-based scientific computations.

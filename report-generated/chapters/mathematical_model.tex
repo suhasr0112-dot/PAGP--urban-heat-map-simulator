@@ -1,0 +1,182 @@
+% ============================================================
+% CHAPTER 5: MATHEMATICAL MODEL AND METHODOLOGY
+% ============================================================
+
+\chapter{Mathematical Model and Methodology}
+
+\section{Computational Domain}
+
+The simulation domain is a two-dimensional rectangular grid of size $N_x \times N_y$. Each cell $(i,j)$ stores a material type $m_{i,j}$ and a temperature $T_{i,j}^{n}$ at time step $n$. The default exported simulation uses $N_x=N_y=256$ and 500 iterations; benchmark runs also use $512\times512$, $1024\times1024$, and $2048\times2048$ grids.
+
+The material grid is deterministic for a given seed. The default city layout in \texttt{src/city\_layout.cpp} uses a fixed border, fixed hotspots, a central park, a water body, and seeded random fills for remaining cells. The selected material IDs are:
+\begin{itemize}
+    \item 0 = Asphalt
+    \item 1 = Rooftops
+    \item 2 = Concrete
+    \item 3 = Vegetation
+    \item 4 = Water
+\end{itemize}
+
+\section{Material Properties}
+
+The thermal behaviour of each material is represented by two illustrative coefficients defined in \texttt{include/simulation\_config.hpp}: solar heat absorption $Q_m$ and Newtonian cooling coefficient $\gamma_m$. The implementation uses the following default values:
+
+\begin{table}[htbp]
+\centering
+\caption{Material coefficients used by the simulation (illustrative academic values).}
+\label{tab:materials}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Material} & $Q_m$ ($^\circ$C/unit time) & $\gamma_m$ (per unit time) & Isolated $T_{eq}$ ($^\circ$C) \\
+\midrule
+Asphalt    & 0.22 & 0.010 & 49.0 \\
+Rooftops   & 0.18 & 0.012 & 42.0 \\
+Concrete   & 0.14 & 0.014 & 37.0 \\
+Vegetation & 0.04 & 0.025 & 28.6 \\
+Water      & 0.02 & 0.040 & 27.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The isolated equilibrium temperature is computed as:
+\begin{equation}
+T_{eq,m} = T_a + \frac{Q_m}{\gamma_m},
+\label{eq:equilibrium}
+\end{equation}
+where $T_a$ is the ambient temperature. With $T_a=27.0^\circ\mathrm{C}$, asphalt has the highest equilibrium temperature and water the lowest, matching the intended UHI behaviour.
+
+\section{Heat Update Equation}
+
+The solver uses an explicit finite-difference update on an interior cell. For each interior cell $(i,j)$ with material $m_{i,j}$, the next temperature is computed from the previous grid only:
+\begin{equation}
+\begin{aligned}
+T_{i,j}^{n+1} ={}& T_{i,j}^{n}
++ r\left(T_{i+1,j}^{n}+T_{i-1,j}^{n}+T_{i,j+1}^{n}+T_{i,j-1}^{n}-4T_{i,j}^{n}\right) \\
+& + Q_{m_{i,j}}\Delta t
+- \gamma_{m_{i,j}}\left(T_{i,j}^{n}-T_a\right)\Delta t,
+\end{aligned}
+\label{eq:update}
+\end{equation}
+where
+\begin{equation}
+r = \frac{\alpha \Delta t}{\Delta x^2}.
+\label{eq:r}
+\end{equation}
+
+The terms have the following meaning:
+\begin{itemize}
+    \item $T_{i,j}^{n}$: current cell temperature.
+    \item $r(\cdots)$: four-neighbour diffusion (heat spreading from/to north, south, east, west).
+    \item $Q_{m_{i,j}}\Delta t$: material-dependent solar heating.
+    \item $-\gamma_{m_{i,j}}(T_{i,j}^{n}-T_a)\Delta t$: Newtonian cooling toward ambient temperature.
+\end{itemize}
+
+This is implemented by the shared C++ functions \texttt{compute\_cell\_from\_values()} and \texttt{compute\_next\_cell()} in \texttt{include/heat\_solver.hpp}. Both serial and OpenMP solvers call this same function, and the MPI solver uses an equivalent local implementation with the same formula.
+
+\section{Simulation Constants}
+
+The default constants from \texttt{SimulationConfig} are:
+\begin{table}[htbp]
+\centering
+\caption{Default simulation constants.}
+\label{tab:constants}
+\begin{tabular}{@{}llc@{}}
+\toprule
+\textbf{Parameter} & \textbf{Meaning} & \textbf{Value} \\
+\midrule
+$T_a$ & Ambient/boundary temperature & $27.0^\circ\mathrm{C}$ \\
+$\alpha$ & Effective diffusion coefficient & 0.15 \\
+$\Delta t$ & Time step & 1.0 \\
+$\Delta x$ & Grid spacing & 1.0 \\
+Iterations & Time steps & 500 \\
+Seed & Default layout seed & 42 \\
+Heating & Enable absorption/cooling terms & true \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Boundary and Initial Conditions}
+
+The implementation uses a fixed ambient boundary, not periodic boundaries:
+\begin{itemize}
+    \item \textbf{Initial condition:} every cell is initialised to $T_a=27.0^\circ\mathrm{C}$ in \texttt{CityGrid::initialize()}.
+    \item \textbf{Boundary condition:} outermost rows and columns remain at $T_a$; the solvers loop only over interior cells \texttt{row = 1..height-2}, \texttt{col = 1..width-2}.
+    \item \textbf{Validation:} \texttt{validate\_boundary\_conditions()} checks that boundary cells remain at ambient temperature.
+\end{itemize}
+
+\section{Stability Condition}
+
+For the explicit FTCS diffusion scheme with Newtonian cooling, the code provides a stability check in \texttt{is\_numerically\_stable()}:
+\begin{equation}
+4r + \gamma_{\max}\Delta t \leq 1.0.
+\label{eq:stability}
+\end{equation}
+For the default parameters, $r = 0.15$ and $\gamma_{\max}=0.04$ (water), giving:
+\begin{equation}
+4(0.15) + 0.04(1.0) = 0.64 \leq 1.0,
+\end{equation}
+which satisfies the condition. The same condition is also checked by the serial and OpenMP benchmark programs before timed runs.
+
+\section{Grid Representation and Double Buffering}
+
+The grid is stored as contiguous one-dimensional \texttt{std::vector} arrays in row-major order. The index of cell $(row,col)$ is:
+\begin{equation}
+\mathrm{index} = row \times N_x + col.
+\label{eq:index}
+\end{equation}
+
+Two temperature buffers are used:
+\begin{itemize}
+    \item \texttt{temp\_current}: read-only input for iteration $n$.
+    \item \texttt{temp\_next}: write-only output for iteration $n+1$.
+\end{itemize}
+After each iteration, the buffers are swapped. This double-buffering strategy prevents read/write conflicts: parallel workers can read from \texttt{temp\_current} while writing different cells in \texttt{temp\_next}. The material grid is read-only during simulation.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+    cell/.style={draw, minimum width=7mm, minimum height=7mm, font=\scriptsize},
+    arrow/.style={-{Latex[length=2mm]}, thick}
+]
+% Current grid
+\node[font=\small\bfseries] at (1.4,2.2) {Current ($n$)};
+\foreach \x/\v in {0/27,1/27,2/27,3/27} {\node[cell, fill=gray!10] at (\x*0.7,1.4) {\v};}
+\foreach \x/\v in {0/27,1/35,2/31,3/27} {\node[cell, fill=orange!10] at (\x*0.7,0.7) {\v};}
+\foreach \x/\v in {0/27,1/30,2/29,3/27} {\node[cell, fill=orange!6] at (\x*0.7,0.0) {\v};}
+\foreach \x/\v in {0/27,1/27,2/27,3/27} {\node[cell, fill=gray!10] at (\x*0.7,-0.7) {\v};}
+\node[cell, draw=red, very thick, fill=yellow!20] at (0.7,0.0) {30};
+
+% arrow
+\draw[arrow] (3.2,0.35) -- (4.6,0.35) node[midway, above, font=\scriptsize] {stencil + heat/cool};
+
+% Next grid
+\node[font=\small\bfseries] at (6.0,2.2) {Next ($n+1$)};
+\foreach \x/\v in {0/27,1/27,2/27,3/27} {\node[cell, fill=gray!10] at (4.9+\x*0.7,1.4) {\v};}
+\foreach \x/\v in {0/27,1/.,2/.,3/27} {\node[cell, fill=orange!10] at (4.9+\x*0.7,0.7) {\v};}
+\foreach \x/\v in {0/27,1/.,2/.,3/27} {\node[cell, fill=orange!6] at (4.9+\x*0.7,0.0) {\v};}
+\foreach \x/\v in {0/27,1/27,2/27,3/27} {\node[cell, fill=gray!10] at (4.9+\x*0.7,-0.7) {\v};}
+\node[cell, draw=red, very thick, fill=green!15] at (5.6,0.0) {$T'$};
+
+% stencil arrows
+\draw[arrow, blue] (0.7,0.7) -- (0.7,0.25);
+\draw[arrow, blue] (0.7,-0.45) -- (0.7,-0.0);
+\draw[arrow, blue] (0.0,0.0) -- (0.45,0.0);
+\draw[arrow, blue] (1.4,0.0) -- (0.95,0.0);
+\end{tikzpicture}
+\caption{Double-buffered stencil update: the next value of a cell is computed from current-grid neighbours only.}
+\label{fig:stencil}
+\end{figure}
+
+\section{Overall Simulation Methodology}
+
+The implemented simulation methodology is:
+\begin{enumerate}
+    \item Create a \texttt{SimulationConfig} and validate dimensions/iterations.
+    \item Allocate \texttt{CityGrid} with two temperature buffers and one material buffer.
+    \item Generate the material layout and initialise temperatures to ambient.
+    \item For each iteration, compute interior cell updates from current to next buffer.
+    \item Swap buffers (or copy selected result, depending on implementation path).
+    \item Validate final result: finite values, ambient lower bound, maximum equilibrium upper bound, and unchanged boundary cells.
+    \item Export materials, temperatures, metadata, and optional frame snapshots.
+    \item Run correctness comparisons and performance benchmarks for serial/OpenMP/MPI.
+\end{enumerate}

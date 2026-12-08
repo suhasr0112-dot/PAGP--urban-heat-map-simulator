@@ -1,0 +1,74 @@
+% ============================================================
+% CHAPTER 1: INTRODUCTION
+% ============================================================
+
+\chapter{Introduction}
+
+\section{Urban Heat Island Phenomenon}
+
+An Urban Heat Island (UHI) is an urban area that experiences higher air or surface temperatures than its surrounding rural or vegetated areas. The effect is strongly influenced by the way cities are built. Dark, impervious surfaces such as asphalt roads and building rooftops absorb a large fraction of incoming solar radiation and release the stored heat slowly. Concrete also retains heat, though to a lesser extent in the simplified material model used in this project. In contrast, vegetation cools its surroundings through shading and evapotranspiration, and water bodies warm slowly because of their high heat capacity and evaporative cooling. As a result, dense urban regions can become significantly warmer than nearby parks, lakes, or rural land \cite{oke1982}.
+
+The UHI effect has practical consequences for urban comfort, energy consumption, public health, and environmental planning. Understanding how heat accumulates and spreads across different urban materials is therefore an important computational and environmental problem. A simulation-based approach makes it possible to observe temperature evolution over time, compare material behaviour, and study how computational choices affect the speed and correctness of the result.
+
+\section{Background and Motivation}
+
+Heat transfer across a city surface can be represented as a spatially distributed numerical problem. The city is divided into grid cells, each cell is assigned a material type, and the temperature of each cell is updated repeatedly using a mathematical rule. This structure is well suited to parallel computing because many cell updates within one time step are independent once the previous time step's values are known.
+
+The motivation for this project is twofold. First, it provides a concrete scientific application for the Parallel Algorithms and Programming course: a stencil-based simulation where serial, shared-memory, and distributed-memory implementations can be compared fairly. Second, it makes the simulation results understandable through an interactive 3D web dashboard, rather than limiting the output to numeric files. The dashboard allows users to observe how urban materials heat differently, inspect individual cells and buildings, and examine measured OpenMP and MPI performance.
+
+\section{Role of Computational Simulation}
+
+Computational simulation provides a controlled way to model a physical process using mathematical equations and numerical methods. In this project, the physical process is simplified into a two-dimensional heat-evolution model over a synthetic urban grid. The simulation does not attempt to reproduce real weather conditions; instead, it uses illustrative but consistent material coefficients to show the relative thermal behaviour of urban surfaces.
+
+The simulation computes temperature values over 500 iterations for grids of sizes $256\times256$, $512\times512$, $1024\times1024$, and $2048\times2048$. The resulting temperature fields are exported as CSV and JSON files. These files serve as the bridge between the C++ computational backend and the Three.js visualisation frontend.
+
+\section{Importance of Parallel Processing}
+
+The heat update applied to each interior grid cell uses the values of its four neighbouring cells from the previous time step. This is a classic stencil computation. For small grids, a serial program is sufficient. However, as the grid size increases, the number of cell updates grows quadratically. A $2048\times2048$ grid contains more than four million cells, and each iteration updates nearly all interior cells. Running 500 iterations serially on large grids therefore becomes computationally expensive.
+
+Parallel processing reduces runtime by dividing work among multiple workers. In this project, two parallel programming models are used:
+
+\begin{itemize}
+    \item \textbf{OpenMP} uses shared-memory parallelism, where multiple threads operate on the same grid in one process.
+    \item \textbf{MPI} uses distributed-memory parallelism, where multiple processes own separate parts of the grid and exchange boundary rows through messages.
+\end{itemize}
+
+Using both models allows the project to compare not only serial and parallel execution, but also two fundamentally different parallel programming approaches.
+
+\section{Project Overview}
+
+The implemented system has three major parts. The first part is the C++ simulation core, which defines the grid, material properties, heat-update equation, serial solver, OpenMP solver, MPI solver, validation logic, and CSV/JSON exporters. The second part is the benchmark and correctness workflow, which compares parallel outputs against the serial baseline and measures runtime, speedup, and efficiency. The third part is the Three.js/Vite web dashboard, which reads exported simulation and benchmark data and presents it as an interactive 3D urban visualisation and performance-analysis interface.
+
+The main execution flow is shown conceptually in Figure~\ref{fig:workflow-intro}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+    node distance=7mm,
+    box/.style={draw, rounded corners, align=center, minimum width=32mm, minimum height=9mm, fill=gray!8},
+    arrow/.style={-{Latex[length=2.5mm]}, thick}
+]
+\node[box] (input) {Urban Grid\\Materials + Config};
+\node[box, right=of input] (solver) {Heat Solver\\Serial / OpenMP / MPI};
+\node[box, right=of solver] (output) {CSV/JSON Output\\Validation + Benchmarks};
+\node[box, right=of output] (viz) {Three.js Dashboard\\3D View + Analytics};
+\draw[arrow] (input) -- (solver);
+\draw[arrow] (solver) -- (output);
+\draw[arrow] (output) -- (viz);
+\end{tikzpicture}
+\caption{High-level workflow of the implemented UHI simulation system.}
+\label{fig:workflow-intro}
+\end{figure}
+
+\section{Scope and Limitations}
+
+The project scope includes grid-based UHI simulation, deterministic city generation, serial/OpenMP/MPI implementations, numerical correctness validation, performance benchmarking, and browser-based 3D visualisation. The dashboard includes thermal analytics and performance analysis for OpenMP and MPI results.
+
+The project has the following limitations:
+\begin{itemize}
+    \item The simulation is a simplified two-dimensional academic model and is not calibrated against real meteorological measurements.
+    \item The heat model uses illustrative material coefficients and abstract grid/time units.
+    \item The simulation does not model wind, humidity, cloud cover, three-dimensional airflow, or real-time weather data.
+    \item MPI benchmarks in the repository are recorded for 1, 2, and 4 processes; they are not a multi-node cluster study.
+    \item The web dashboard visualises exported simulation data; it does not run the C++ solver in the browser.
+\end{itemize}

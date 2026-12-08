@@ -1,0 +1,36 @@
+Run these commands in PowerShell:
+
+Go to project folder
+
+powershell
+cd "C:\Users\suhas\PAGP project"
+
+Build all executables (MSVC + C++17 + OpenMP)
+
+powershell
+.\build.bat
+
+Run serial correctness tests
+
+powershell
+.\tests_serial.exe
+
+Run Serial vs. OpenMP equivalence check (1, 2, 4, 8 threads) & export CSVs
+
+powershell
+.\compare_omp.exe --size 256 --steps 500 --seed 42 --export
+
+Run full multi-grid benchmark (256, 512, 1024, 2048) (optional, ~2–3 min)
+
+powershell
+.\benchmark.exe
+
+Generate Python visualization plots
+
+powershell
+C:\Users\suhas\AppData\Local\Programs\Python\Python313\python.exe visualization\visualize.py
+
+Open the generated plots folder
+
+powershell
+explorer results\plots

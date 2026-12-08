@@ -1,0 +1,39 @@
+% ============================================================
+% ABBREVIATIONS AND SYMBOLS
+% ============================================================
+
+\chapter*{Abbreviations and Symbols}
+\addcontentsline{toc}{chapter}{Abbreviations and Symbols}
+
+\section*{Abbreviations}
+\begin{tabular}{@{}p{0.22\textwidth}p{0.72\textwidth}@{}}
+\textbf{UHI} & Urban Heat Island \\
+\textbf{PAGP} & Parallel Algorithms and Programming / Parallel Algorithms and GPU/Grid Programming \\
+\textbf{OpenMP} & Open Multi-Processing \\
+\textbf{MPI} & Message Passing Interface \\
+\textbf{MS-MPI} & Microsoft Message Passing Interface \\
+\textbf{CPU} & Central Processing Unit \\
+\textbf{CSV} & Comma-Separated Values \\
+\textbf{JSON} & JavaScript Object Notation \\
+\textbf{RMSE} & Root Mean Square Error \\
+\textbf{API} & Application Programming Interface \\
+\textbf{UI} & User Interface \\
+\textbf{3D} & Three-Dimensional \\
+\end{tabular}
+
+\vspace{0.8cm}
+\section*{Symbols}
+\begin{tabular}{@{}p{0.22\textwidth}p{0.72\textwidth}@{}}
+$T_{i,j}^{n}$ & Temperature of grid cell $(i,j)$ at time step $n$ \\
+$T_a$ & Ambient temperature ($27.0^\circ\mathrm{C}$) \\
+$\alpha$ & Thermal diffusion coefficient \\
+$\Delta t$ & Time step size \\
+$\Delta x$ & Grid cell spacing \\
+$r$ & Diffusion number, $r=\alpha\Delta t/\Delta x^2$ \\
+$Q_m$ & Material solar heat absorption rate \\
+$\gamma_m$ & Material Newtonian cooling coefficient \\
+$T_{\mathrm{eq}}$ & Isolated material equilibrium temperature, $T_a + Q_m/\gamma_m$ \\
+$S(p)$ & Speedup, $T_{\mathrm{serial}}/T_{\mathrm{parallel}}$ \\
+$E(p)$ & Parallel efficiency, $(S(p)/p)\times 100\%$ \\
+$p$ & Number of workers (OpenMP threads or MPI processes) \\
+\end{tabular}

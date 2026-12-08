@@ -1,0 +1,156 @@
+% ============================================================
+% CHAPTER 6: PARALLEL IMPLEMENTATION
+% ============================================================
+
+\chapter{Parallel Implementation}
+
+\section{Overview}
+
+The same heat-update model is implemented in three execution modes. The serial version provides the correctness baseline. The OpenMP version parallelises the grid update within one shared-memory process. The MPI version distributes grid rows across multiple processes and exchanges boundary data by message passing. All three use the same mathematical update (Equation~\ref{eq:update}) and the same fixed boundary condition.
+
+\section{Serial Baseline Implementation}
+
+The serial solver in \texttt{src/serial\_solver.cpp} performs the following steps:
+\begin{enumerate}
+    \item Create local references to material and temperature vectors.
+    \item For each iteration, loop over interior rows and columns.
+    \item Call \texttt{compute\_next\_cell()} for each interior cell, reading from \texttt{temp\_current} and writing to \texttt{temp\_next}.
+    \item Re-apply ambient values to the full next buffer boundary.
+    \item Swap \texttt{temp\_current} and \texttt{temp\_next}.
+    \item If the total number of swaps is odd, copy the final state back into \texttt{temp\_current} so the caller always reads the result from \texttt{temp\_current}.
+\end{enumerate}
+
+This implementation is intentionally simple and serves as the reference for both correctness and performance comparison.
+
+\section{OpenMP Parallelisation Strategy}
+
+The OpenMP solver in \texttt{src/omp\_solver.cpp} uses shared-memory data parallelism over interior rows.
+
+\subsection{Thread Model}
+
+OpenMP follows a fork-join model. The implementation enters one persistent parallel region:
+\begin{lstlisting}[language=C++, caption={OpenMP persistent parallel region (simplified).}]
+#pragma omp parallel default(none) \
+    shared(grid, width, height, rows, cols, iterations, config)
+{
+    for (int iter = 0; iter < iterations; ++iter) {
+        #pragma omp for schedule(static)
+        for (int row = 1; row <= rows; ++row) {
+            for (int col = 1; col <= cols; ++col) {
+                compute_next_cell(grid, row, col, config);
+            }
+        }
+        #pragma omp single
+        { /* reset boundaries; swap buffers; */ }
+        // implicit barrier at end of single
+    }
+}
+\end{lstlisting}
+
+\subsection{Work Distribution}
+
+The directive \texttt{\#pragma omp for schedule(static)} divides the interior row range among threads. Static scheduling is appropriate because every interior cell performs the same amount of work: one stencil read, one material lookup, and a fixed arithmetic update. The material grid and current temperature grid are read-only during an iteration; each thread writes to different rows of \texttt{temp\_next}.
+
+\subsection{Double Buffering and Synchronisation}
+
+Double buffering is the main race-avoidance mechanism. A race would occur if threads updated cells in place while other threads were still reading old neighbour values. The implementation avoids this by reading only from \texttt{temp\_current} and writing only to \texttt{temp\_next}.
+
+Synchronisation points are:
+\begin{itemize}
+    \item the implicit barrier at the end of the \texttt{omp for} loop, ensuring all rows are computed before swap;
+    \item an \texttt{omp single} region where one thread resets boundary values and swaps buffers;
+    \item the implicit barrier at the end of the \texttt{single} region, ensuring no thread starts the next iteration before the swap completes.
+\end{itemize}
+
+The code also sets the requested thread count with \texttt{omp\_set\_num\_threads()} when \texttt{requested\_threads > 0}.
+
+\section{MPI Parallelisation Strategy}
+
+The MPI solver in \texttt{src/mpi\_solver.cpp} uses distributed-memory domain decomposition. Each process owns a contiguous block of rows.
+
+\subsection{Domain Decomposition}
+
+The function \texttt{compute\_row\_partition()} divides the total grid rows among \texttt{size} ranks. It gives each rank a base number of rows and distributes the remainder to lower-ranked processes. For each rank it computes:
+\begin{itemize}
+    \item \texttt{local\_rows}, \texttt{local\_start\_row};
+    \item \texttt{interior\_row\_begin/end} (global rows this rank updates);
+    \item \texttt{counts}/\texttt{displacements} for \texttt{MPI\_Scatterv} and \texttt{MPI\_Gatherv}.
+\end{itemize}
+
+For example, a 256-row grid over 4 processes gives 64 rows per process. Process 0 updates rows 1--63, processes 1--2 update their full local ranges, and process 3 updates up to row 254; row 0 and row 255 remain fixed ambient boundaries.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.75]
+    % grid blocks
+    \draw[thick] (0,0) rectangle (8,6);
+    \draw[thick] (0,4.5) -- (8,4.5);
+    \draw[thick] (0,3.0) -- (8,3.0);
+    \draw[thick] (0,1.5) -- (8,1.5);
+    \node at (4,5.45) {Rank 0 rows};
+    \node at (4,3.95) {Rank 1 rows};
+    \node at (4,2.45) {Rank 2 rows};
+    \node at (4,0.95) {Rank 3 rows};
+    % halo arrows
+    \draw[{Latex[length=2mm]}-{Latex[length=2mm]}, red, thick] (8.4,4.5) -- (9.6,4.5);
+    \node[right, font=\scriptsize, align=left] at (9.7,4.5) {halo row exchange\\(\texttt{MPI\_Sendrecv})};
+    \draw[{Latex[length=2mm]}-{Latex[length=2mm]}, red, thick] (8.4,3.0) -- (9.6,3.0);
+    \draw[{Latex[length=2mm]}-{Latex[length=2mm]}, red, thick] (8.4,1.5) -- (9.6,1.5);
+    % boundary labels
+    \node[left, font=\scriptsize] at (0,5.85) {fixed boundary row 0};
+    \node[left, font=\scriptsize] at (0,0.15) {fixed boundary row $N_y-1$};
+\end{tikzpicture}
+\caption{MPI row-wise domain decomposition with halo-row exchange between neighbouring ranks.}
+\label{fig:mpi-decomposition}
+\end{figure}
+
+\subsection{Data Distribution and Collection}
+
+The MPI implementation uses collective operations for bulk data movement:
+\begin{itemize}
+    \item \texttt{MPI\_Bcast} broadcasts the \texttt{SimulationConfig} from rank 0.
+    \item \texttt{MPI\_Scatterv} distributes material rows and initial temperature rows according to per-rank counts/displacements.
+    \item \texttt{MPI\_Gatherv} collects final local temperature rows back to rank 0.
+    \item \texttt{MPI\_Allreduce} is used in the MPI benchmark to compute global min/max/sum/finite-check values.
+\end{itemize}
+
+\subsection{Halo Exchange}
+
+Each rank allocates local buffers with two extra rows: one top halo and one bottom halo. For an interior local row, the stencil needs the row above and below; at rank boundaries these rows belong to neighbouring processes. Before each iteration, \texttt{exchange\_halo\_rows()} performs:
+\begin{itemize}
+    \item send bottom interior row to \texttt{rank+1} and receive top halo from \texttt{rank-1} (if neighbours exist);
+    \item send top interior row to \texttt{rank-1} and receive bottom halo from \texttt{rank+1}.
+\end{itemize}
+
+The implementation uses \texttt{MPI\_Sendrecv}, which combines send and receive in one call and avoids deadlock patterns that can occur with unmatched blocking sends/receives. Halo exchange is skipped when \texttt{size == 1}.
+
+\subsection{Timing and Local Computation}
+
+MPI timing uses \texttt{MPI\_Wtime()}. Each rank measures local elapsed time; \texttt{MPI\_Reduce} with \texttt{MPI\_MAX} computes the global elapsed time reported by rank 0. This is appropriate because the parallel step is limited by the slowest rank.
+
+The local computation loop updates only global interior rows owned by the rank. It uses the same heat equation, double buffering, and final-buffer normalisation logic as the serial/OpenMP solvers. The final full grid on rank 0 is either gathered from all ranks (multi-rank case) or copied from the local buffer (single-rank case).
+
+\section{Correctness Handling}
+
+Correctness is handled at several levels:
+\begin{itemize}
+    \item \textbf{Shared formula:} serial and OpenMP use the same \texttt{compute\_next\_cell()} function.
+    \item \textbf{Validation checks:} \texttt{validate\_temperature\_field()} rejects NaN/Inf, values below ambient, or values above the maximum material equilibrium temperature; \texttt{validate\_boundary\_conditions()} checks fixed boundary values.
+    \item \textbf{Serial-vs-OpenMP comparison:} \texttt{compare\_omp.cpp} runs serial and OpenMP for 1/2/4/8 threads, computes max/mean absolute error and RMSE, and requires max and mean error below $10^{-6}$.
+    \item \textbf{Serial-vs-MPI comparison:} \texttt{src/mpi\_compare.cpp} and \texttt{src/mpi\_benchmark.cpp} compare rank-0 gathered MPI results against the serial result; benchmark records include max/mean/RMSE and PASS/FAIL status.
+    \item \textbf{Observed result:} the repository benchmark artifacts record $0.000\mathrm{e}{+00}$ max absolute error for the OpenMP comparison and all recorded MPI benchmark rows.
+\end{itemize}
+
+\section{Memory and Performance Considerations}
+
+The implementation makes several performance-conscious choices:
+\begin{itemize}
+    \item contiguous row-major \texttt{std::vector<double>} storage for cache-friendly access;
+    \item double buffering to avoid data races and per-cell locks;
+    \item static OpenMP scheduling for uniform row workloads;
+    \item persistent OpenMP parallel region to avoid repeated fork/join overhead inside the iteration loop;
+    \item MPI row blocks with contiguous counts/displacements for scatter/gather;
+    \item one halo exchange per iteration per neighbour boundary.
+\end{itemize}
+
+The main bottlenecks observed/expected for this stencil are memory bandwidth, OpenMP barrier/scheduling overhead at small grids, and MPI communication/serial-baseline anomaly effects in some measurements. These are discussed in Chapter~\ref{ch:results}.

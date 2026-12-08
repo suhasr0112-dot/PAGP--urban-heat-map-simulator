@@ -1,0 +1,156 @@
+% ============================================================
+% CHAPTER 8: RESULTS, TESTING, AND PERFORMANCE ANALYSIS
+% ============================================================
+
+\chapter{Results, Testing, and Performance Analysis}
+\label{ch:results}
+
+\section{Testing Strategy}
+
+Testing and validation were performed at four levels:
+\begin{enumerate}
+    \item \textbf{Serial functional tests:} \texttt{tests\_serial.exe} checks material layout counts, zero-heating diffusion stability, heating convergence, and fixed-boundary preservation.
+    \item \textbf{OpenMP correctness comparison:} \texttt{compare\_omp.exe} compares serial and OpenMP outputs over 1, 2, 4, and 8 threads and reports max/mean absolute error and RMSE.
+    \item \textbf{MPI correctness/benchmark validation:} \texttt{mpi\_benchmark.exe} compares MPI result against serial reference for 1, 2, and 4 processes and records PASS/FAIL and error metrics.
+    \item \textbf{Performance benchmarking:} \texttt{benchmark.exe} and \texttt{run\_mpi.bat --benchmark} measure runtime across grid sizes and worker counts. OpenMP benchmarks use warmup 1 and 3 measured repeats with median reported; MPI benchmarks use warmup 1 and 5 measured repeats with min/median/avg/max recorded.
+\end{enumerate}
+
+\section{Correctness Results}
+
+The observed local test run produced:
+\begin{verbatim}
+[PASS] material_layout
+[PASS] zero_heating_diffusion
+[PASS] heating_convergence
+[PASS] fixed_boundary_conditions
+4/4 tests passed.
+\end{verbatim}
+
+The observed OpenMP comparison run (\texttt{compare\_omp.exe --size 256 --steps 500 --seed 42}) produced the results in Table~\ref{tab:omp-correctness}.
+
+\begin{table}[htbp]
+\centering
+\caption{Observed serial vs. OpenMP correctness results (256$\times$256, 500 iterations).}
+\label{tab:omp-correctness}
+\begin{tabular}{@{}lccccl@{}}
+\toprule
+\textbf{Threads} & \textbf{Max Abs Err ($^\circ$C)} & \textbf{Mean Abs Err ($^\circ$C)} & \textbf{RMSE} & \textbf{Tol.} & \textbf{Result} \\
+\midrule
+1 & $0.000\mathrm{e}{+00}$ & $0.000\mathrm{e}{+00}$ & $0.000\mathrm{e}{+00}$ & $<10^{-6}$ & PASS \\
+2 & $0.000\mathrm{e}{+00}$ & $0.000\mathrm{e}{+00}$ & $0.000\mathrm{e}{+00}$ & $<10^{-6}$ & PASS \\
+4 & $0.000\mathrm{e}{+00}$ & $0.000\mathrm{e}{+00}$ & $0.000\mathrm{e}{+00}$ & $<10^{-6}$ & PASS \\
+8 & $0.000\mathrm{e}{+00}$ & $0.000\mathrm{e}{+00}$ & $0.000\mathrm{e}{+00}$ & $<10^{-6}$ & PASS \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The MPI benchmark JSON (\texttt{benchmark\_data/mpi\_benchmarks.json}) records 12/12 PASS results across grid sizes 256--2048 and process counts 1, 2, and 4, with \texttt{max\_abs\_error} reported as 0.0 for all rows. This indicates numerical equivalence to the serial reference for the tested configurations.
+
+\section{Serial and OpenMP Performance Results}
+
+Table~\ref{tab:omp-performance} is taken from \texttt{results/benchmarks/benchmark\_results.csv} (warmup 1, repeats 3, median, 500 iterations, seed 42).
+
+\begin{table}[htbp]
+\centering
+\caption{Serial/OpenMP benchmark results from \texttt{benchmark\_results.csv}.}
+\label{tab:omp-performance}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Grid} & \textbf{Mode} & \textbf{Threads} & \textbf{Median (ms)} & \textbf{Speedup} & \textbf{Efficiency (\%)} \\
+\midrule
+256$\times$256   & Serial & 1 & 117.64  & 1.00 & 100.00 \\
+256$\times$256   & OpenMP & 1 & 124.60  & 0.94 & 94.41 \\
+256$\times$256   & OpenMP & 2 & 65.64   & 1.79 & 89.61 \\
+256$\times$256   & OpenMP & 4 & 69.71   & 1.69 & 42.19 \\
+256$\times$256   & OpenMP & 8 & 48.31   & 2.43 & 30.44 \\
+\midrule
+512$\times$512   & Serial & 1 & 504.50  & 1.00 & 100.00 \\
+512$\times$512   & OpenMP & 1 & 534.89  & 0.94 & 94.32 \\
+512$\times$512   & OpenMP & 2 & 309.23  & 1.63 & 81.57 \\
+512$\times$512   & OpenMP & 4 & 290.66  & 1.74 & 43.39 \\
+512$\times$512   & OpenMP & 8 & 212.30  & 2.38 & 29.70 \\
+\midrule
+1024$\times$1024 & Serial & 1 & 2265.49 & 1.00 & 100.00 \\
+1024$\times$1024 & OpenMP & 1 & 2294.00 & 0.99 & 98.76 \\
+1024$\times$1024 & OpenMP & 2 & 1489.34 & 1.52 & 76.06 \\
+1024$\times$1024 & OpenMP & 4 & 2039.81 & 1.11 & 27.77 \\
+1024$\times$1024 & OpenMP & 8 & 1704.63 & 1.33 & 16.61 \\
+\midrule
+2048$\times$2048 & Serial & 1 & 11551.68& 1.00 & 100.00 \\
+2048$\times$2048 & OpenMP & 1 & 10903.24& 1.06 & 105.95 \\
+2048$\times$2048 & OpenMP & 2 & 7013.82 & 1.65 & 82.35 \\
+2048$\times$2048 & OpenMP & 4 & 6085.68 & 1.90 & 47.45 \\
+2048$\times$2048 & OpenMP & 8 & 5836.54 & 1.98 & 24.74 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{performance_analysis.png}
+\caption{OpenMP performance analysis generated from benchmark CSV (actual project plot).}
+\label{fig:perf-analysis}
+\end{figure}
+
+\section{MPI Performance Results}
+
+Table~\ref{tab:mpi-performance} is taken from \texttt{benchmark\_data/mpi\_benchmarks.json}. The JSON stores per-rank/configuration timing statistics; the median MPI time is shown as the representative parallel time.
+
+\begin{table}[htbp]
+\centering
+\caption{MPI benchmark results from \texttt{mpi\_benchmarks.json} (median MPI time).}
+\label{tab:mpi-performance}
+\small
+\begin{tabular}{@{}lrrrrrl@{}}
+\toprule
+\textbf{Grid} & \textbf{Procs} & \textbf{Serial (ms)} & \textbf{MPI median (ms)} & \textbf{Speedup} & \textbf{Eff. (\%)} & \textbf{Status} \\
+\midrule
+256$\times$256   & 1 & 129.78  & 104.18  & 1.25 & 124.58 & PASS \\
+256$\times$256   & 2 & 127.42  & 54.95   & 2.32 & 115.93 & PASS \\
+256$\times$256   & 4 & 127.65  & 49.36   & 2.59 & 64.65  & PASS \\
+\midrule
+512$\times$512   & 1 & 515.64  & 391.08  & 1.32 & 131.85 & PASS \\
+512$\times$512   & 2 & 518.21  & 270.96  & 1.91 & 95.62  & PASS \\
+512$\times$512   & 4 & 506.96  & 170.37  & 2.98 & 74.39  & PASS \\
+\midrule
+1024$\times$1024 & 1 & 2222.46 & 1723.56 & 1.29 & 128.95 & PASS \\
+1024$\times$1024 & 2 & 2074.83 & 1143.08 & 1.82 & 90.76  & PASS \\
+1024$\times$1024 & 4 & 4412.95 & 1366.58 & 3.23 & 80.73  & PASS \\
+\midrule
+2048$\times$2048 & 1 & 8645.95 & 7140.93 & 1.21 & 121.08 & PASS \\
+2048$\times$2048 & 2 & 8523.00 & 4625.13 & 1.84 & 92.14  & PASS \\
+2048$\times$2048 & 4 & 8624.25 & 4653.84 & 1.85 & 46.33  & PASS \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Output Visualisation}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{serial_vs_omp_comparison_256.png}
+\caption{Serial vs. OpenMP visual comparison for 256$\times$256 (actual project plot).}
+\label{fig:serial-omp-compare}
+\end{figure}
+
+The generated plots show the same spatial heat pattern in serial and OpenMP outputs. The material map and temperature heatmap confirm that hot regions align with dense asphalt/rooftop/concrete areas, while the park and water regions remain cooler.
+
+\section{Discussion}
+
+The results support three main conclusions.
+
+\textbf{Correctness:} Both OpenMP and MPI preserve the simulation output for the tested cases. The shared heat equation, fixed boundary handling, and double-buffered update scheme make the parallel implementations numerically consistent with the serial baseline.
+
+\textbf{OpenMP scaling:} OpenMP improves runtime over serial for most multi-threaded cases, but scaling is sub-linear. The 2048$\times$2048 case improves from 11551.68 ms (serial) to 5836.54 ms (8 threads), a 1.98$\times$ speedup. Efficiency drops as thread count increases, which is expected for a memory-bandwidth-sensitive stencil with per-iteration barriers.
+
+\textbf{MPI scaling and anomalies:} MPI shows speedup for 2 and 4 processes in the recorded runs, but several rows report efficiency above 100\% and one 1024$\times$1024/4-process row has an unusually large serial baseline (4412.95 ms) compared with neighbouring 1024 cases. Because the benchmark records are the source of truth, these values are reported as observed. They should be interpreted cautiously: they likely reflect run-to-run timing variability, CPU frequency/turbo behaviour, system scheduling noise, and the fact that each MPI configuration in the JSON includes its own serial baseline measurement. They do not indicate correctness failure because all rows are PASS with zero reported numerical error.
+
+\section{Limitations Observed in Results}
+
+\begin{itemize}
+    \item OpenMP efficiency is modest at 4 and 8 threads on this 4-core/8-logical-processor machine.
+    \item MPI benchmarks cover 1, 2, and 4 processes only; no larger cluster or multi-node run is available.
+    \item Some MPI efficiency values exceed 100\%, indicating measurement/baseline anomalies rather than ideal scaling.
+    \item No real dashboard screenshots were captured during this report generation; visual evidence is based on generated plots and implemented frontend modules.
+\end{itemize}

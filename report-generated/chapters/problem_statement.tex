@@ -1,0 +1,69 @@
+% ============================================================
+% CHAPTER 2: PROBLEM STATEMENT AND OBJECTIVES
+% ============================================================
+
+\chapter{Problem Statement and Objectives}
+
+\section{Problem Statement}
+
+Urban environments contain materials that absorb and retain heat at different rates. Dense regions of asphalt, rooftops, and concrete can become significantly hotter than vegetation and water bodies, creating the Urban Heat Island effect. Simulating this behaviour requires repeated numerical updates over a two-dimensional spatial grid. As the grid resolution increases, the computational cost grows rapidly, making serial execution slow for large simulations.
+
+The problem addressed by this project is to design and implement a computational Urban Heat Island simulation that:
+\begin{enumerate}
+    \item models temperature evolution across a heterogeneous urban grid using a mathematically defined heat-update rule;
+    \item executes the same simulation through a serial baseline, an OpenMP shared-memory parallel implementation, and an MPI distributed-memory parallel implementation;
+    \item validates that parallel outputs match the serial result within numerical tolerance;
+    \item measures and compares runtime, speedup, and parallel efficiency across multiple grid sizes and worker counts; and
+    \item presents the simulation output through an interactive 3D web dashboard for thermal and performance analysis.
+\end{enumerate}
+
+\section{Existing Challenges}
+
+The project addresses the following technical challenges:
+
+\begin{description}
+    \item[Computational cost:] Large grid sizes such as $1024\times1024$ and $2048\times2048$ require millions of cell updates per iteration, making runtime a practical concern.
+    \item[Correctness under parallelism:] Parallel execution must not change the mathematical result. Race conditions, incorrect halo exchange, or inconsistent buffer updates can produce wrong temperatures.
+    \item[Memory access behaviour:] The five-point stencil performs relatively few arithmetic operations per memory access, which can limit speedup even when more threads or processes are available.
+    \item[Distributed-memory communication:] MPI requires explicit data decomposition and boundary exchange. Communication overhead can reduce or negate performance gains for smaller grids or unsuitable process counts.
+    \item[Result interpretation:] Raw numeric matrices are difficult to interpret. The project therefore needs visualisation that maps temperature and material data into an understandable urban view.
+\end{description}
+
+\section{Project Objectives}
+
+The objectives of the project are:
+\begin{itemize}
+    \item To develop a deterministic 2D urban grid with five material types: asphalt, rooftops, concrete, vegetation, and water.
+    \item To implement a serial C++ heat simulation using four-neighbour diffusion, material-dependent heating, and Newtonian cooling.
+    \item To implement an OpenMP parallel solver using shared-memory row-wise parallelism and double buffering.
+    \item To implement an MPI parallel solver using row-wise domain decomposition, halo exchange, and distributed result collection.
+    \item To validate numerical correctness by comparing OpenMP and MPI outputs against the serial baseline.
+    \item To measure runtime, speedup, and efficiency for grid sizes $256\times256$ to $2048\times2048$.
+    \item To build an interactive Three.js dashboard for 3D urban visualisation, thermal analysis, and performance comparison.
+\end{itemize}
+
+\section{Scope of the Proposed Solution}
+
+The proposed solution covers the complete workflow from simulation input to visual analysis. The C++ backend generates the urban grid, computes temperature evolution, validates correctness, exports data files, and runs benchmark suites. The frontend reads the exported files and renders a 3D city with multiple visual modes.
+
+The implemented scope includes:
+\begin{itemize}
+    \item Serial, OpenMP, and MPI C++ solvers with a shared heat-update equation.
+    \item Deterministic grid generation with seed control.
+    \item CSV/JSON export of materials, final temperatures, metadata, and frame sequences.
+    \item OpenMP benchmark execution for 1, 2, 4, and 8 threads.
+    \item MPI benchmark execution for 1, 2, and 4 processes.
+    \item Three.js dashboard with Realistic, Thermal, Material, Overlay, 3D Surface, and Hotspot views.
+    \item Thermal analytics and benchmark dashboards.
+\end{itemize}
+
+\section{Expected Outcomes}
+
+The expected outcomes of the project are:
+\begin{itemize}
+    \item A working UHI simulation that produces stable temperature values over 500 iterations.
+    \item Correct OpenMP and MPI results matching the serial baseline within the defined tolerance.
+    \item Measurable runtime reduction from parallel execution on suitable grid sizes.
+    \item A visual dashboard that makes material-based heat behaviour and performance trends easy to interpret.
+    \item A clear comparison of shared-memory and distributed-memory parallel programming models for the same computational problem.
+\end{itemize}

@@ -1,0 +1,17 @@
+% ============================================================
+% ABSTRACT
+% ============================================================
+
+\newpage
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+The Urban Heat Island (UHI) phenomenon describes the tendency of built-up urban areas to record higher temperatures than surrounding rural or vegetated regions because materials such as asphalt, rooftops, and concrete absorb and retain solar heat more strongly than vegetation and water bodies. This project, developed as a final-year B.Tech Computer Science Engineering project for the Parallel Algorithms and Programming (PAGP) course at RV College of Engineering, Bengaluru, presents the design and implementation of an Urban Heat Island simulation that combines computational heat modelling, parallel processing, and interactive three-dimensional urban visualisation.
+
+The computational core is implemented in C++17 and models a two-dimensional urban grid using an explicit finite-difference heat-update equation. Each interior cell is updated from four-neighbour diffusion, material-dependent solar heat absorption, and Newtonian cooling toward a fixed ambient temperature of $27.0^\circ\mathrm{C}$. Five surface materials are represented --- asphalt, rooftops, concrete, vegetation, and water --- and the grid is evolved using double-buffered temperature arrays over 500 simulation iterations. Three execution approaches are implemented using the same shared heat-update function: a serial C++ baseline, an OpenMP shared-memory parallel solver, and an MPI distributed-memory parallel solver. The OpenMP implementation uses a persistent parallel region with static row scheduling, while the MPI implementation uses row-wise domain decomposition, \texttt{MPI\_Scatterv} for material distribution, \texttt{MPI\_Sendrecv} for halo-row exchange, and \texttt{MPI\_Gatherv} for final result collection.
+
+The simulation output is exported as CSV and JSON artifacts and consumed by a web-based dashboard built with Three.js and Vite. The dashboard provides a 3D urban environment, thermal and material visualisation modes, hotspot and cell/building inspection, thermal analytics, and OpenMP/MPI performance views. Correctness is validated by comparing parallel outputs against the serial baseline; the OpenMP comparison reports $0.000\times10^{0}\,^\circ\mathrm{C}$ maximum and mean absolute error for 1, 2, 4, and 8 threads, and the MPI benchmark suite completes 12 configurations (4 grid sizes $\times$ 3 process counts: 1, 2, and 4) with PASS status and reported maximum absolute errors of $0.000\times10^{0}\,^\circ\mathrm{C}$. Performance is evaluated on grids of $256\times256$, $512\times512$, $1024\times1024$, and $2048\times2048$, showing that parallel execution improves runtime but that speedup is limited by memory bandwidth, synchronisation, and communication overhead.
+
+The project demonstrates how parallel programming models can be applied to a physically motivated grid simulation while making the results interpretable through interactive visualisation. The implementation is an academic simulation model and is not a calibrated real-world meteorological forecasting system.
+
+\textbf{Keywords:} Urban Heat Island, C++17, OpenMP, MPI, heat diffusion, parallel processing, domain decomposition, Three.js, performance analysis.

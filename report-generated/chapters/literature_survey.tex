@@ -1,0 +1,70 @@
+% ============================================================
+% CHAPTER 3: LITERATURE SURVEY
+% ============================================================
+
+\chapter{Literature Survey}
+
+This chapter reviews representative work related to Urban Heat Island modelling, numerical heat simulation, OpenMP shared-memory parallelism, MPI distributed-memory programming, and stencil-based scientific simulation. The selected papers and technical references provide the foundation for the design choices used in this project.
+
+\section{Review of Related Work}
+
+\subsection{Oke (1982) --- Energetic Basis of the Urban Heat Island}
+
+\textbf{Authors:} T. R. Oke.\\
+\textbf{Title:} The energetic basis of the urban heat island.\\
+\textbf{Year:} 1982.\\
+\textbf{Publication venue:} \textit{Quarterly Journal of the Royal Meteorological Society}, Vol. 108, No. 455, pp. 1--24. DOI: 10.1002/qj.49710845502 \cite{oke1982}.
+
+\textbf{Main contribution:} Oke explains the physical energy-balance mechanisms that cause urban areas to become warmer than surrounding rural areas. The paper discusses factors such as surface geometry, thermal properties of urban materials, reduced evaporation, and anthropogenic heat.
+
+\textbf{Relevance to this project:} This work motivates the material-based UHI model used in the simulation. The project simplifies these physical principles into a grid-based computational model where asphalt, rooftops, concrete, vegetation, and water have different heating and cooling parameters.
+
+\subsection{Mirzaei (2015) --- Recent Challenges in Modeling of Urban Heat Island}
+
+\textbf{Authors:} Parham A. Mirzaei.\\
+\textbf{Title:} Recent challenges in modeling of urban heat island.\\
+\textbf{Year:} 2015.\\
+\textbf{Publication venue:} \textit{Sustainable Cities and Society}, Vol. 19, pp. 200--206. DOI: 10.1016/j.scs.2015.04.001 \cite{mirzaei2015}.
+
+\textbf{Main contribution:} Mirzaei reviews UHI modelling approaches, including observational, microscale, mesoscale, and computational simulation methods. The paper highlights the complexity of urban climate modelling and the trade-off between physical realism and computational feasibility.
+
+\textbf{Relevance to this project:} The review supports the project's decision to use a simplified but computationally useful model. It also justifies stating clearly that the implemented system is an academic simulation, not a calibrated real-world weather prediction tool.
+
+\subsection{Dagum and Menon (1998) --- OpenMP: An Industry-Standard API for Shared-Memory Programming}
+
+\textbf{Authors:} Leonardo Dagum and Ramesh Menon.\\
+\textbf{Title:} OpenMP: An industry-standard API for shared-memory programming.\\
+\textbf{Year:} 1998.\\
+\textbf{Publication venue:} \textit{IEEE Computational Science \& Engineering}, Vol. 5, No. 1, pp. 46--55. DOI: 10.1109/99.660313 \cite{dagum1998}.
+
+\textbf{Main contribution:} This paper introduces OpenMP as a portable API for shared-memory parallel programming. It explains compiler directives, work-sharing constructs, and the fork-join model used to parallelise loops and structured regions of code.
+
+\textbf{Relevance to this project:} The OpenMP solver follows the shared-memory model described in this work. The implementation uses a parallel region, a work-sharing loop over grid rows, static scheduling, and implicit barriers to safely update the temperature grid.
+
+\subsection{Gropp et al. (1996) --- A High-Performance, Portable Implementation of the MPI Message Passing Interface Standard}
+
+\textbf{Authors:} William Gropp, Ewing Lusk, Nathan Doss, and Anthony Skjellum.\\
+\textbf{Title:} A high-performance, portable implementation of the MPI message passing interface standard.\\
+\textbf{Year:} 1996.\\
+\textbf{Publication venue:} \textit{Parallel Computing}, Vol. 22, No. 6, pp. 789--828. DOI: 10.1016/0167-8191(96)00024-5 \cite{gropp1996}.
+
+\textbf{Main contribution:} The paper describes MPICH, an influential portable implementation of MPI, and demonstrates how the MPI standard can be implemented efficiently across parallel systems. It established MPI as a practical foundation for distributed-memory parallel programming.
+
+\textbf{Relevance to this project:} The MPI solver uses the distributed-memory message-passing model represented by this work. Concepts such as process ranks, local subdomains, explicit communication, and collective operations are directly reflected in the project's MPI implementation.
+
+\subsection{Smith, Bjorstad, and Gropp (1996) --- Domain Decomposition: Parallel Multilevel Methods for Elliptic PDEs}
+
+\textbf{Authors:} Barry F. Smith, Petter E. Bjorstad, and William D. Gropp.\\
+\textbf{Title:} \textit{Domain Decomposition: Parallel Multilevel Methods for Elliptic Partial Differential Equations}.\\
+\textbf{Year:} 1996.\\
+\textbf{Publication venue:} Cambridge University Press, Cambridge, U.K. \cite{smith2000}.
+
+\textbf{Main contribution:} This book presents domain decomposition as a method for splitting a computational domain into subdomains that can be solved in parallel, with boundary data exchanged between neighbouring subdomains. It provides the mathematical and algorithmic basis for distributed stencil-style computations.
+
+\textbf{Relevance to this project:} The MPI implementation uses row-wise domain decomposition. Each process owns a block of rows and exchanges halo rows with neighbouring ranks. This is a direct application of the domain-decomposition idea to a 2D heat-diffusion grid.
+
+\section{Synthesis and Motivation}
+
+The literature shows three points relevant to this project. First, UHI is a real phenomenon driven by urban material and energy-balance differences, but detailed urban climate models can be computationally complex \cite{oke1982,mirzaei2015}. Second, OpenMP provides a practical shared-memory model for parallelising regular loops over common data structures \cite{dagum1998}. Third, MPI and domain decomposition provide a distributed-memory model suitable for grid-based scientific computations when data is partitioned across processes and boundary information is exchanged explicitly \cite{gropp1996,smith2000}.
+
+This project combines these ideas into a single educational system: a simplified UHI heat simulation is implemented as a regular 2D stencil, parallelised using both OpenMP and MPI, validated against a serial baseline, and visualised through an interactive 3D dashboard. The result is not a new climate model; it is a technically grounded demonstration of how parallel programming models affect performance and implementation structure for a physically meaningful simulation.

@@ -1,0 +1,118 @@
+% ============================================================
+% CHAPTER 7: IMPLEMENTATION AND VISUALISATION
+% ============================================================
+
+\chapter{Implementation and Visualisation}
+
+\section{Simulation Engine Implementation}
+
+The C++ implementation is organised as small modules with clear responsibilities. \texttt{SimulationConfig} stores the grid dimensions, iteration count, seed, ambient temperature, diffusion and time-step constants, and the heating toggle. \texttt{CityGrid} owns the material grid and two temperature vectors. The default city layout is generated deterministically by \texttt{generate\_default\_city\_layout()}, which places a border, road/asphalt blocks, rooftop and concrete regions, a central park (vegetation), and a water body, then fills remaining cells with seeded random materials.
+
+The simulation executables used by the project include:
+\begin{table}[htbp]
+\centering
+\caption{Main executables and their roles.}
+\label{tab:executables}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{Executable/Script} & \textbf{Role} \\
+\midrule
+\texttt{tests\_serial.exe} & Runs serial unit-style checks (material layout, zero-heating diffusion, heating convergence, fixed boundary). \\
+\texttt{simulate\_serial.exe} & Runs serial simulation and exports serial CSV/metadata outputs. \\
+\texttt{compare\_omp.exe} & Runs serial reference and OpenMP for 1/2/4/8 threads, checks correctness, exports CSV outputs. \\
+\texttt{benchmark.exe} & Runs serial/OpenMP benchmark sweeps and writes \texttt{benchmark\_results.csv}. \\
+\texttt{mpi\_simulate.exe} & Runs MPI simulation and exports MPI output. \\
+\texttt{mpi\_compare.exe} & Compares MPI result against serial reference. \\
+\texttt{mpi\_benchmark.exe} & Runs MPI benchmark configurations and writes MPI CSV rows. \\
+\texttt{export\_frames.exe} & Exports frame-by-frame simulation CSVs and metadata for the web dashboard. \\
+\texttt{build.bat}, \texttt{build\_mpi.bat}, \texttt{run\_all.bat} & Build/run automation scripts for Windows/MSVC/MS-MPI workflow. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Data Export Format}
+
+The exporter in \texttt{src/csv\_export.cpp} writes plain CSV matrices with one row per grid row and comma-separated numeric values. It also writes simulation metadata as JSON.
+
+The exported web dataset in \texttt{simulation\_data/} contains:
+\begin{itemize}
+    \item \texttt{metadata.json}: grid size, iteration count, frame interval, frame list, material names/colours, temperature range, and simulation parameters.
+    \item \texttt{materials.csv}: integer material IDs for the full grid.
+    \item \texttt{frames/frame\_000.csv} \ldots \texttt{frame\_500.csv}: temperature snapshots every 25 iterations (21 frames total).
+\end{itemize}
+
+The metadata used by the dashboard records a $256\times256$ grid, 500 iterations, ambient temperature 27$^\circ$C, frame interval 25, min temperature 27$^\circ$C, and max temperature 48.979$^\circ$C.
+
+\section{Frontend Dashboard Architecture}
+
+The frontend is a Vite application with Three.js. The entry point is \texttt{web/src/main.js}, which creates the scene, camera, renderer, controls, dashboard state, UI controls, and animation loop. Vite is configured in \texttt{web/vite.config.js} to serve \texttt{../simulation\_data} at \texttt{/simulation\_data} and \texttt{../benchmark\_data} at \texttt{/benchmark\_data}.
+
+The main frontend modules are:
+\begin{itemize}
+    \item \texttt{sceneSetup.js}: Three.js scene, lights, camera, renderer, and orbit controls.
+    \item \texttt{cityBuilder.js}: builds 3D buildings/ground meshes from the material grid.
+    \item \texttt{thermalMapper.js}: builds temperature textures, material textures, overlay textures, and 3D thermal surface.
+    \item \texttt{analytics.js}: computes and renders thermal/material statistics.
+    \item \texttt{performance.js}: loads \texttt{results/benchmarks/benchmark\_results.csv} and renders OpenMP charts.
+    \item \texttt{mpiPerformance.js}: loads \texttt{benchmark\_data/mpi\_benchmarks.json} and renders MPI charts.
+    \item \texttt{environment/*}: roads, parks, water, vehicles, trees, street lights, and camera tour.
+\end{itemize}
+
+\section{3D Urban Environment Visualisation}
+
+The 3D city is generated from the exported material grid. Buildings are created for built-up material types (asphalt/rooftops/concrete in the visual mapping), while vegetation and water are represented as ground/environment features. The \texttt{environment} module adds roads, parks, water bodies, trees, street lights, animated vehicles, and an optional cinematic camera tour. This gives the simulation a city-like spatial context rather than only a heatmap.
+
+\section{Thermal Visualisation Modes}
+
+The dashboard state in \texttt{main.js} defines six visual modes:
+\begin{itemize}
+    \item \textbf{Realistic:} city-like material appearance.
+    \item \textbf{Thermal:} temperature-colour mapped view.
+    \item \textbf{Material:} categorical material-colour view.
+    \item \textbf{Overlay:} blended material/thermal view.
+    \item \textbf{3D Surface:} thermal surface visualisation.
+    \item \textbf{Hotspot:} highlights hot regions using the configured hotspot threshold.
+\end{itemize}
+
+The UI also provides timeline playback (play/pause, frame slider, speed), hover/click inspection, legend, and a sidebar with city information.
+
+\section{Interaction and Analytics Features}
+
+The implemented dashboard features include:
+\begin{itemize}
+    \item orbit/pan/zoom camera controls and reset-camera action;
+    \item cinematic camera tour toggle;
+    \item hover tooltip showing cell coordinates, material, and temperature;
+    \item building/cell selection panel with selected material and temperature;
+    \item thermal analytics tab with average temperature, hottest/coolest material, heat coverage, hotspot cells, dominant material, and temperature range;
+    \item charts for material temperature comparison and temperature distribution;
+    \item hotspot threshold slider and minimum hotspot-area filter.
+\end{itemize}
+
+\section{Performance Visualisation}
+
+The performance tab renders two benchmark views:
+\begin{itemize}
+    \item \textbf{OpenMP Performance:} reads OpenMP CSV benchmark results and plots runtime, speedup, and efficiency for available grid sizes and thread counts.
+    \item \textbf{MPI Performance:} reads MPI benchmark JSON and plots runtime, speedup, and efficiency for process counts 1, 2, and 4.
+\end{itemize}
+
+This satisfies the project requirement to connect numerical simulation output with computational performance analysis in the same interface.
+
+\section{Screenshots and Visual Evidence}
+
+The repository includes generated static plots and frontend source code for the dashboard. Real browser screenshots were not captured in this audit because no running Vite server or browser automation was launched. Therefore, this report includes the actual generated plots as figures and describes dashboard views based on the implemented frontend modules. If screenshots are captured later, they can be placed in \texttt{report-generated/figures/} and referenced in this chapter without changing the report structure.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\textwidth]{temperature_heatmap_256.png}
+\caption{Generated temperature heatmap output for the 256$\times$256 simulation (actual exported plot).}
+\label{fig:heatmap-actual}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.72\textwidth]{city_materials_256.png}
+\caption{Generated city material layout for the 256$\times$256 grid (actual exported plot).}
+\label{fig:materials-actual}
+\end{figure}

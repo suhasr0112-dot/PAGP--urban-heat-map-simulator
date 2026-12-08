@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Urban Heat Island Simulation — Interactive 3D Grid</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div class="dashboard">
+    <!-- TOP BAR -->
+    <header class="top-bar">
+      <div class="title-group">
+        <h1>Urban Heat Island Simulation</h1>
+        <span class="subtitle">Finite-Difference Thermal Diffusion • C++17 / OpenMP</span>
+      </div>
+      <nav class="main-tabs" role="tablist">
+        <button id="tab-sim" class="tab-btn active" role="tab">3D City Simulation</button>
+        <button id="tab-analytics" class="tab-btn" role="tab">Thermal Analytics</button>
+        <button id="tab-perf" class="tab-btn" role="tab">OpenMP Performance Analysis</button>
+        <button id="tab-mpi" class="tab-btn" role="tab">MPI Performance Analysis</button>
+      </nav>
+      <div class="status-group">
+        <span id="status-badge" class="badge badge-loading">Loading simulation_data...</span>
+        <span id="grid-dims" class="badge badge-neutral">256 × 256</span>
+      </div>
+    </header>
+
+    <!-- TAB 1: EXISTING 3D GRID SIMULATION -->
+    <div id="view-simulation" class="tab-view">
+    <!-- MAIN CONTENT: CENTER CANVAS + SIDE PANEL -->
+    <main class="main-area">
+      <section class="viewport-container">
+        <div id="canvas-host" class="canvas-host"></div>
+        <div class="camera-bar" role="group" aria-label="Camera Presets">
+          <button id="cam-iso" class="cam-btn active">Isometric</button>
+          <button id="cam-elevated" class="cam-btn">Elevated</button>
+          <button id="cam-top" class="cam-btn">Top-Down</button>
+          <button id="cam-persp" class="cam-btn">Perspective</button>
+          <button id="cam-reset" class="cam-btn">Reset</button>
+        </div>
+        <div class="viewport-hint">
+          Drag to orbit • Scroll to zoom • Right-drag to pan • Hover or click cell to inspect
+        </div>
+      </section>
+
+      <aside class="side-panel">
+        <!-- TEMPERATURE LEGEND -->
+        <div class="panel-card">
+          <h2>Temperature Scale (°C)</h2>
+          <div class="temp-legend-bar" id="temp-legend-bar"></div>
+          <div class="temp-legend-labels">
+            <span id="scale-min">27°C</span>
+            <span>32°C</span>
+            <span id="scale-mid">37°C</span>
+            <span>41°C</span>
+            <span id="scale-max">46°C</span>
+          </div>
+        </div>
+
+        <!-- MATERIAL LEGEND & HIGHLIGHTER -->
+        <div class="panel-card">
+          <h2>
+            Surface Materials
+            <button id="btn-clear-mat" class="mini-btn" disabled>Clear</button>
+          </h2>
+          <ul class="material-legend" id="material-legend">
+            <li class="mat-item" data-mat="0"><span class="swatch" style="background:#2b2d33"></span><span>0: Asphalt</span><span class="coeff">Q=0.22</span></li>
+            <li class="mat-item" data-mat="1"><span class="swatch" style="background:#b8433e"></span><span>1: Rooftops</span><span class="coeff">Q=0.18</span></li>
+            <li class="mat-item" data-mat="2"><span class="swatch" style="background:#8e949c"></span><span>2: Concrete</span><span class="coeff">Q=0.14</span></li>
+            <li class="mat-item" data-mat="3"><span class="swatch" style="background:#2e8b57"></span><span>3: Vegetation</span><span class="coeff">Q=0.04</span></li>
+            <li class="mat-item" data-mat="4"><span class="swatch" style="background:#1e78d6"></span><span>4: Water</span><span class="coeff">Q=0.02</span></li>
+          </ul>
+        </div>
+
+        <!-- FRAME STATISTICS -->
+        <div class="panel-card">
+          <h2>Frame Statistics</h2>
+          <div class="stat-grid">
+            <div class="stat-row"><span>Iteration</span><strong id="stat-iter">0 / 500</strong></div>
+            <div class="stat-row"><span>Initial Ambient</span><strong id="stat-ambient">27.00 °C</strong></div>
+            <div class="stat-row"><span>Min Temp</span><strong id="stat-min">--</strong></div>
+            <div class="stat-row"><span>Max Temp</span><strong id="stat-max">--</strong></div>
+            <div class="stat-row"><span>Avg Temp</span><strong id="stat-avg">--</strong></div>
+            <div class="stat-row"><span>Max ΔT vs Ambient</span><strong id="stat-max-delta">--</strong></div>
+            <div class="stat-row"><span>Avg ΔT vs Ambient</span><strong id="stat-avg-delta">--</strong></div>
+          </div>
+        </div>
+
+        <!-- HOTSPOT DETECTION & NAVIGATION -->
+        <div class="panel-card">
+          <h2>Hotspot Detection</h2>
+          <div class="stat-grid">
+            <div class="stat-row"><span>Iteration</span><strong id="hot-iter">0 / 500</strong></div>
+            <div class="stat-row"><span>Hottest Cell</span><strong id="hot-cell">--</strong></div>
+            <div class="stat-row"><span>Coolest Cell</span><strong id="cool-cell">--</strong></div>
+            <div class="stat-row"><span>Hottest Bldg</span><strong id="hot-bldg">--</strong></div>
+            <div class="stat-row"><span>Coolest Bldg</span><strong id="cool-bldg">--</strong></div>
+            <div class="stat-row"><span>Cluster (&ge;42°C)</span><strong id="hot-cluster">--</strong></div>
+            <div class="stat-row"><span>Nav Target</span><strong id="hot-target">--</strong></div>
+          </div>
+          <div style="display:flex; gap:6px; margin-top:8px;">
+            <button id="btn-focus-hotspot" class="btn btn-primary" style="flex:1;" disabled>
+              Focus Hottest Cell
+            </button>
+            <button id="btn-focus-cluster" class="btn" style="flex:1;" disabled>
+              Focus Cluster
+            </button>
+          </div>
+        </div>
+
+        <!-- CELL INSPECTOR -->
+        <div class="panel-card">
+          <h2>Cell Inspector <span id="cell-lock-badge" class="mini-badge">Hover</span></h2>
+          <div class="stat-grid">
+            <div class="stat-row"><span>Iteration</span><strong id="cell-iter">0 / 500</strong></div>
+            <div class="stat-row"><span>Grid (X, Y)</span><strong id="cell-xy"><span id="cell-x">--</span>, <span id="cell-y">--</span></strong></div>
+            <div class="stat-row"><span>Material</span><strong id="cell-mat">--</strong></div>
+            <div class="stat-row"><span>Temperature</span><strong id="cell-temp">--</strong></div>
+            <div class="stat-row"><span>ΔT vs Ambient</span><strong id="cell-delta">--</strong></div>
+          </div>
+        </div>
+
+        <!-- BUILDING INSPECTOR -->
+        <div class="panel-card">
+          <h2>
+            Building Inspector
+            <button id="btn-clear-bldg" class="mini-btn" disabled>Clear</button>
+          </h2>
+          <div id="bldg-empty" class="empty-hint">Click a 3D building or rooftop cell to inspect.</div>
+          <div id="bldg-details" class="stat-grid hidden">
+            <div class="stat-row"><span>Building ID</span><strong id="bldg-id">--</strong></div>
+            <div class="stat-row"><span>Approx Height</span><strong id="bldg-height">--</strong></div>
+            <div class="stat-row"><span>Footprint Area</span><strong id="bldg-area">--</strong></div>
+            <div class="stat-row"><span>Rooftop Cells</span><strong id="bldg-cells">--</strong></div>
+            <div class="stat-row"><span>Avg Roof Temp</span><strong id="bldg-avg-temp">--</strong></div>
+            <div class="stat-row"><span>Max Roof Temp</span><strong id="bldg-max-temp">--</strong></div>
+            <div class="stat-row"><span>Material</span><strong id="bldg-mat">--</strong></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- BOTTOM CONTROLS -->
+    <footer class="bottom-bar">
+      <div class="playback-buttons">
+        <button id="btn-start" class="btn" title="Jump to initial state" disabled>|&lt;</button>
+        <button id="btn-prev" class="btn" title="Step backward" disabled>&lt;</button>
+        <button id="btn-play" class="btn btn-primary" disabled>Play</button>
+        <button id="btn-pause" class="btn" disabled>Pause</button>
+        <button id="btn-next" class="btn" title="Step forward" disabled>&gt;</button>
+        <button id="btn-end" class="btn" title="Jump to final state" disabled>&gt;|</button>
+        <button id="btn-reset" class="btn" disabled>Reset</button>
+      </div>
+
+      <div class="timeline-group">
+        <span id="timeline-label" class="timeline-label">Current Iteration: 0 / 500</span>
+        <input id="timeline-slider" type="range" min="0" max="20" step="1" value="0" disabled />
+      </div>
+
+      <div class="mode-controls">
+        <label class="control-label">
+          Speed
+          <select id="speed-select">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="5">5×</option>
+          </select>
+        </label>
+
+        <div class="segmented" role="group" aria-label="View Mode">
+          <button id="mode-realistic" class="seg-btn active">Realistic</button>
+          <button id="mode-temp" class="seg-btn">Thermal</button>
+          <button id="mode-mat" class="seg-btn">Material</button>
+          <button id="mode-overlay" class="seg-btn">Overlay</button>
+          <button id="mode-surface3d" class="seg-btn">3D Surface</button>
+          <button id="mode-hotspot" class="seg-btn">Hotspot</button>
+        </div>
+
+        <button id="toggle-shimmer" class="btn btn-toggle" title="Toggle subtle rising heat shimmer over hot cells">
+          Shimmer: Off
+        </button>
+      </div>
+    </footer>
+    </div>
+
+    <!-- TAB 2: THERMAL ANALYTICS & MATERIAL COMPARISON -->
+    <section id="view-analytics" class="perf-view hidden">
+      <div class="perf-header">
+        <div>
+          <h2>Thermal Analytics &amp; Material Comparison</h2>
+          <span class="subtitle">Computed directly from loaded C++ simulation CSV frames (256 × 256 grid)</span>
+        </div>
+        <div class="an-iter-controls">
+          <input id="an-iter-slider" type="range" min="0" max="20" step="1" value="0" disabled style="width:180px;" />
+          <span id="an-iter-badge" class="badge badge-ready">Iteration 0 / 500</span>
+        </div>
+      </div>
+
+      <!-- 1. OVERALL TEMPERATURE STATISTICS CARDS -->
+      <div class="an-kpi-grid">
+        <div class="kpi-card"><span>Min Temp</span><strong id="an-min">--</strong></div>
+        <div class="kpi-card"><span>Max Temp</span><strong id="an-max">--</strong></div>
+        <div class="kpi-card"><span>Avg Temp</span><strong id="an-avg">--</strong></div>
+        <div class="kpi-card"><span>Avg ΔT vs 27°C</span><strong id="an-delta">--</strong></div>
+        <div class="kpi-card"><span>Cells &ge; 42°C</span><strong id="an-above42">--</strong></div>
+        <div class="kpi-card"><span>Cells &le; 29.5°C</span><strong id="an-below295">--</strong></div>
+        <div class="kpi-card"><span>Total Grid Cells</span><strong id="an-total-cells">--</strong></div>
+      </div>
+
+      <!-- 2 & 3. MATERIAL COMPARISON BAR CHART + HISTOGRAM -->
+      <div class="perf-charts-grid">
+        <div class="panel-card">
+          <h2>Material-Wise Average Temperature (°C)</h2>
+          <canvas id="chart-an-mat-bar" class="perf-canvas"></canvas>
+        </div>
+        <div class="panel-card">
+          <h2>Temperature Distribution Histogram</h2>
+          <canvas id="chart-an-hist" class="perf-canvas"></canvas>
+        </div>
+      </div>
+
+      <!-- 2b. MATERIAL COMPARISON TABLE -->
+      <div class="panel-card">
+        <div class="an-card-head">
+          <h2>Material-Wise Thermal Breakdown</h2>
+          <div class="an-extremes">
+            <span>Hottest: <strong id="an-mat-hottest">--</strong></span>
+            <span>Coolest: <strong id="an-mat-coolest">--</strong></span>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="perf-table">
+            <thead>
+              <tr>
+                <th>Material</th>
+                <th>Cells</th>
+                <th>Avg Temp</th>
+                <th>Min Temp</th>
+                <th>Max Temp</th>
+                <th>Avg ΔT vs 27°C</th>
+              </tr>
+            </thead>
+            <tbody id="an-mat-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 4 & 5. PROGRESSION OVER TIME CHARTS -->
+      <div class="perf-charts-grid">
+        <div class="panel-card">
+          <h2>City Temperature Progression (Iterations 0–500)</h2>
+          <canvas id="chart-an-city-prog" class="perf-canvas"></canvas>
+        </div>
+        <div class="panel-card">
+          <div class="an-card-head">
+            <h2>Material-Wise Temperature Progression</h2>
+            <div class="an-series-toggles">
+              <button class="mini-btn an-mat-toggle active" data-mat="0">Asphalt</button>
+              <button class="mini-btn an-mat-toggle active" data-mat="1">Rooftops</button>
+              <button class="mini-btn an-mat-toggle active" data-mat="2">Concrete</button>
+              <button class="mini-btn an-mat-toggle active" data-mat="3">Vegetation</button>
+              <button class="mini-btn an-mat-toggle active" data-mat="4">Water</button>
+            </div>
+          </div>
+          <canvas id="chart-an-mat-prog" class="perf-canvas"></canvas>
+        </div>
+      </div>
+
+      <!-- 6. HOTSPOT ANALYTICS -->
+      <div class="panel-card">
+        <div class="an-card-head">
+          <h2>Hotspot Analytics (Analytical Threshold)</h2>
+          <label class="control-label">
+            Analytical Hot Threshold:
+            <input id="an-hot-thresh" type="range" min="30" max="45.5" step="0.5" value="42" />
+            <strong id="an-hot-thresh-val" style="min-width:52px;">42.0 °C</strong>
+          </label>
+        </div>
+        <div class="an-kpi-grid" style="margin-top:8px;">
+          <div class="kpi-card"><span>Hotspot Cells (&ge; Thresh)</span><strong id="an-hot-count">--</strong></div>
+          <div class="kpi-card"><span>Hotspot City Share</span><strong id="an-hot-pct">--</strong></div>
+          <div class="kpi-card"><span>Cool Cells (&le; 29.5°C)</span><strong id="an-cool-count">--</strong></div>
+          <div class="kpi-card"><span>Cool City Share</span><strong id="an-cool-pct">--</strong></div>
+          <div class="kpi-card"><span>Largest Cluster (&ge;42°C)</span><strong id="an-cluster-size">--</strong></div>
+          <div class="kpi-card"><span>Hottest Cell</span><strong id="an-hottest-cell">--</strong></div>
+          <div class="kpi-card"><span>Hottest Building</span><strong id="an-hottest-bldg">--</strong></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: OPENMP PERFORMANCE ANALYSIS -->
+    <section id="view-performance" class="perf-view hidden">
+      <div class="perf-header">
+        <div>
+          <h2>OpenMP Performance Analysis</h2>
+          <span class="subtitle">Shared-memory parallelism • Intel Core i5-8265U (4 physical cores, 8 logical processors) • 500 iterations • Seed 42 • 1 warm-up + 3 repeats (Median ms)</span>
+        </div>
+        <span id="perf-status" class="badge badge-loading">Loading benchmark_results.csv...</span>
+      </div>
+
+      <div class="perf-charts-grid">
+        <div class="panel-card">
+          <h2>A. Grid Size vs Execution Time</h2>
+          <canvas id="chart-grid-time" class="perf-canvas"></canvas>
+        </div>
+        <div class="panel-card">
+          <h2>B. Thread Count vs Execution Time</h2>
+          <canvas id="chart-thread-time" class="perf-canvas"></canvas>
+        </div>
+        <div class="panel-card">
+          <h2>C. Speedup S(p) = T_serial / T_omp(p)</h2>
+          <canvas id="chart-speedup" class="perf-canvas"></canvas>
+        </div>
+        <div class="panel-card">
+          <h2>D. Parallel Efficiency E(p) = S(p) / p × 100%</h2>
+          <canvas id="chart-efficiency" class="perf-canvas"></canvas>
+        </div>
+      </div>
+
+      <div class="perf-bottom-grid">
+        <!-- E. SERIAL VS OPENMP COMPARISON -->
+        <div class="panel-card">
+          <h2>E. Serial vs OpenMP Comparison</h2>
+          <div class="perf-selectors">
+            <label class="control-label">Grid Size
+              <select id="perf-size-select">
+                <option value="256">256 × 256</option>
+                <option value="512">512 × 512</option>
+                <option value="1024">1024 × 1024</option>
+                <option value="2048" selected>2048 × 2048</option>
+              </select>
+            </label>
+            <label class="control-label">Threads
+              <select id="perf-thread-select">
+                <option value="1">1 Thread</option>
+                <option value="2">2 Threads</option>
+                <option value="4" selected>4 Threads</option>
+                <option value="8">8 Threads</option>
+              </select>
+            </label>
+          </div>
+          <div class="stat-grid" style="margin: 10px 0;">
+            <div class="stat-row"><span>Serial Execution Time</span><strong id="comp-serial-ms">--</strong></div>
+            <div class="stat-row"><span>OpenMP Execution Time</span><strong id="comp-omp-ms">--</strong></div>
+            <div class="stat-row"><span>Speedup</span><strong id="comp-speedup">--</strong></div>
+            <div class="stat-row"><span>Time Reduction</span><strong id="comp-improve">--</strong></div>
+          </div>
+          <canvas id="chart-compare-bar" class="perf-bar-canvas"></canvas>
+        </div>
+
+        <!-- NUMERICAL VALIDATION PANEL -->
+        <div class="panel-card">
+          <h2>Numerical Validation <span id="val-overall" class="badge badge-loading">--</span></h2>
+          <div class="stat-grid">
+            <div class="stat-row"><span>Max Abs Temp Difference</span><strong id="val-max-err">--</strong></div>
+            <div class="stat-row"><span>Mean Abs Difference</span><strong id="val-mean-err">--</strong></div>
+            <div class="stat-row"><span>RMSE</span><strong id="val-rmse">--</strong></div>
+            <div class="stat-row"><span>Finite-Value Validation</span><strong id="val-finite">--</strong></div>
+            <div class="stat-row"><span>Boundary Validation</span><strong id="val-boundary">--</strong></div>
+            <div class="stat-row"><span>Equivalence Tolerance</span><strong>1.000e-12 °C</strong></div>
+          </div>
+          <p class="subtitle" style="display:block; margin-top:10px; line-height:1.45;">
+            <strong>Shared-Memory Notes:</strong> OpenMP forks a thread team once and assigns contiguous row blocks (<code>schedule(static)</code>).
+            Speedup often plateaus past 4 threads because the 4-core CPU shares memory bandwidth and hyper-threads (8T) add synchronization overhead.
+            Measured efficiency above 100% is not clamped; it can arise from timing variability or cache/TLB locality differences.
+          </p>
+        </div>
+      </div>
+
+      <!-- F. BENCHMARK RESULTS TABLE -->
+      <div class="panel-card">
+        <h2>F. Benchmark Results Table (Fastest per Grid Highlighted)</h2>
+        <div class="table-wrap">
+          <table class="perf-table">
+            <thead>
+              <tr>
+                <th>Grid Size</th>
+                <th>Execution Mode</th>
+                <th>Threads</th>
+                <th>Median Time (ms)</th>
+                <th>Min / Avg (ms)</th>
+                <th>Speedup</th>
+                <th>Efficiency</th>
+              </tr>
+            </thead>
+            <tbody id="perf-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MPI PERFORMANCE ANALYSIS & SERIAL vs OPENMP vs MPI -->
+    <section id="view-mpi" class="perf-view hidden">
+      <div class="perf-header">
+        <div>
+          <h2>MPI Performance Analysis &amp; Three-Way Comparison</h2>
+          <span class="subtitle">Distributed-memory row decomposition with MPI_Sendrecv halo exchange • 500 iterations • Seed 42 • 1 warm-up + 3 repeats (Median ms)</span>
+        </div>
+        <div class="an-iter-controls">
+          <label class="control-label">Grid Size
+            <select id="mpi-grid-select">
+              <option value="256" selected>256 × 256</option>
+              <option value="512">512 × 512</option>
+              <option value="1024">1024 × 1024</option>
+              <option value="2048">2048 × 2048</option>
+            </select>
+          </label>
+          <span id="mpi-status" class="badge badge-loading">Loading mpi_benchmarks.json...</span>
+        </div>
+      </div>
+
+      <div id="mpi-unavail-banner" class="panel-card hidden" style="border-color:#6b4e16; background:#2b2312;">
+        <strong>MPI Benchmark Data Unavailable:</strong> MS-MPI was not yet executed in this environment.
+        Install MS-MPI Runtime &amp; SDK (<code>winget install Microsoft.msmpi</code> and <code>winget install Microsoft.msmpisdk</code>),
+        then run <code>.\build_mpi.bat</code> and <code>.\run_mpi.bat --benchmark</code> to populate real measurements.
+      </div>
+
+      <!-- A. MPI OVERVIEW KPI CARDS -->
+      <div class="an-kpi-grid">
+        <div class="kpi-card"><span>MPI Implementation</span><strong id="mpi-kpi-status">--</strong></div>
+        <div class="kpi-card"><span>Processes Tested</span><strong id="mpi-kpi-procs">--</strong></div>
+        <div class="kpi-card"><span>Best MPI Runtime</span><strong id="mpi-kpi-best-time">--</strong></div>
+        <div class="kpi-card"><span>Best MPI Speedup</span><strong id="mpi-kpi-best-speedup">--</strong></div>
+        <div class="kpi-card"><span>Best Parallel Efficiency</span><strong id="mpi-kpi-best-eff">--</strong></div>
+        <div class="kpi-card"><span>Correctness Status</span><strong id="mpi-kpi-correctness">--</strong></div>
+      </div>
+
+      <!-- B. MPI PROCESS COMPARISON CHARTS -->
+      <div class="perf-charts-grid">
+        <div class="panel-card">
+          <h2>B1. MPI Runtime by Process Count (Selected Grid)</h2>
+          <canvas id="chart-mpi-proc-time" class="perf-canvas"></canvas>
+        </div>
+        <div class="panel-card">
+          <h2>B2. MPI Speedup S(p) = T_serial / T_mpi(p)</h2>
+          <canvas id="chart-mpi-speedup" class="perf-canvas"></canvas>
+        </div>
+        <div class="panel-card">
+          <h2>B3. MPI Parallel Efficiency E(p) = S(p) / p × 100%</h2>
+          <canvas id="chart-mpi-eff" class="perf-canvas"></canvas>
+        </div>
+        <div class="panel-card">
+          <h2>B4. MPI Runtime Across Grid Sizes (1P, 2P, 4P)</h2>
+          <canvas id="chart-mpi-grid-time" class="perf-canvas"></canvas>
+        </div>
+      </div>
+
+      <!-- C. SERIAL vs OPENMP vs MPI COMPARISON -->
+      <div class="panel-card">
+        <h2>C. Serial vs OpenMP (Threads) vs MPI (Processes) Comparison — Selected Grid (500 Iterations)</h2>
+        <p class="subtitle" style="display:block; margin-bottom:10px; line-height:1.45;">
+          Each model uses the same <code>N×N</code> grid, 500 iterations, seed 42, 1 warm-up, and 3 measured repetitions (median runtime).
+          OpenMP speedup is computed against <code>benchmark.exe</code>'s Serial baseline; MPI speedup is computed against <code>mpi_sim.exe</code>'s Serial baseline (both shown below).
+        </p>
+        <div class="an-kpi-grid" style="margin: 8px 0 12px;">
+          <div class="kpi-card"><span>Serial Baseline (MPI Suite)</span><strong id="cmp3-serial">--</strong></div>
+          <div class="kpi-card"><span>Serial Baseline (OMP Suite)</span><strong id="cmp3-omp-serial">--</strong></div>
+          <div class="kpi-card"><span>Best OpenMP (Threads)</span><strong id="cmp3-omp">--</strong></div>
+          <div class="kpi-card"><span>MPI (1 Process)</span><strong id="cmp3-mpi1">--</strong></div>
+          <div class="kpi-card"><span>MPI (2 Processes)</span><strong id="cmp3-mpi2">--</strong></div>
+          <div class="kpi-card"><span>MPI (4 Processes)</span><strong id="cmp3-mpi4">--</strong></div>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(3, minmax(220px, 1fr)); gap:12px;">
+          <canvas id="chart-cmp3-time" class="perf-bar-canvas"></canvas>
+          <canvas id="chart-cmp3-speedup" class="perf-bar-canvas"></canvas>
+          <canvas id="chart-cmp3-eff" class="perf-bar-canvas"></canvas>
+        </div>
+      </div>
+
+      <!-- D. CORRECTNESS COMPARISON TABLE -->
+      <div class="panel-card">
+        <h2>D. Numerical Correctness Comparison (Reference: Serial Solver, Tolerance: 1.000e-12 °C)</h2>
+        <div class="table-wrap">
+          <table class="perf-table">
+            <thead>
+              <tr>
+                <th>Implementation</th>
+                <th>Configuration</th>
+                <th>Max Abs Error (°C)</th>
+                <th>Mean Abs Error (°C)</th>
+                <th>RMSE (°C)</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="mpi-correctness-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- E. PARALLEL ARCHITECTURE & SCALING NOTES -->
+      <div class="panel-card">
+        <h2>E. Execution Model &amp; Scaling Notes</h2>
+        <div class="stat-grid" style="gap:8px; line-height:1.5;">
+          <div><strong>Shared-Memory Parallelism (OpenMP):</strong> Threads share one address space and read/write disjoint rows of the same grid with barrier synchronization (<code>#pragma omp for</code>) and zero halo copies.</div>
+          <div><strong>Distributed-Memory Parallelism (MPI):</strong> Each MPI process owns a private row slice plus upper/lower halo rows and exchanges boundary rows every iteration via <code>MPI_Sendrecv</code>, timed using the slowest rank (<code>MPI_MAX</code>).</div>
+          <div><strong>Why MPI Communication Overhead Matters:</strong> On smaller grids (e.g., 256×256), per-step halo messaging and synchronization latency consume a larger share of total runtime than on 1024×1024 or 2048×2048.</div>
+          <div><strong>Why More Workers Do Not Always Mean Better Speedup:</strong> Stencil diffusion is memory-bandwidth bound on 4 physical cores, so adding more threads/processes contends for shared memory bandwidth and synchronization; efficiency &gt;100% can occur from timing variability or cache effects and is never clamped.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
